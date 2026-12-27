@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cricket tic-tac-toe</title>
+<meta name="claude:search" content="A cricket-themed tic-tac-toe (noughts and crosses) game. Bat and Ball replace X and O on a pitch in the middle of a green oval. Play a friend on one device or the computer at three levels, in a best of 1, 3 or 5 series that starts with a coin toss. Has light and dark modes.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#F6F8F3; --surface:#FFFFFF; --ink:#16241B; --muted:#4C5F53; --line:#7C8D82;
+  --head:#14532D; --on-head:#FFFFFF;
+  --grass:#4E9A57; --grass2:#468F50; --rope:#FFFFFF;
+  --pitch:#E3CFA0; --pitch-hover:#F0E1BC; --crease:#FFFFFF; --edge:#7A5C25;
+  --bat:#1F4E8C; --ball:#A3161F; --on-accent:#FFFFFF; --seam:#FFFFFF;
+  --win:#FFF3B8; --stump:#8A5A1C;
+}
+:root[data-mode=dark]{
+  color-scheme:dark;
+  --bg:#0F1A14; --surface:#18271F; --ink:#E8F0EA; --muted:#A9BBAF; --line:#6F8578;
+  --head:#0A3A20; --on-head:#F1F8F3;
+  --grass:#1F4B2B; --grass2:#1B4326; --rope:#C9D8CD;
+  --pitch:#3A3222; --pitch-hover:#4A402C; --crease:#D9CFB8; --edge:#8F7E58;
+  --bat:#8FBFFF; --ball:#FF8A80; --on-accent:#16110F; --seam:#3A1512;
+  --win:#5A4B12; --stump:#E9BE78;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,.call,.score b{font-family:"Avenir Next Condensed","Roboto Condensed","Arial Narrow",system-ui,sans-serif;font-weight:800;line-height:1.05}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+
+header{background:var(--head);color:var(--on-head);padding:10px max(16px,calc(50vw - 520px));display:flex;align-items:center;justify-content:space-between;gap:12px}
+header :focus-visible{outline-color:var(--on-head)}
+h1{margin:0;font-size:clamp(22px,5.5vw,34px)}
+#theme{flex:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:0;background:none;border:0;font-size:15px;white-space:nowrap}
+#theme i{flex:none;width:50px;height:28px;border:2px solid currentColor;border-radius:99px;padding:3px;display:block}
+#theme i::before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:currentColor;transition:transform .2s}
+#theme[aria-checked=true] i::before{transform:translateX(22px)}
+
+main{max-width:1072px;overflow-x:clip;margin:auto;padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;justify-items:center}
+.score{display:grid;grid-template-columns:1fr auto 1fr;width:100%;max-width:560px;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;text-align:center}
+.score div{padding:8px 10px;border-bottom:5px solid transparent}
+.score .on{border-color:currentColor}
+.score span{display:block;font-size:14px;color:var(--muted)}
+.score b{font-size:36px;font-variant-numeric:tabular-nums}
+#sBat{color:var(--bat)} #sBall{color:var(--ball)}
+.status{width:100%;max-width:560px;text-align:center;min-height:62px}
+.call{margin:0;font-size:30px}
+.note{margin:2px 0 0;color:var(--muted)}
+
+.oval{position:relative;width:min(100%,560px,max(288px,76vh));aspect-ratio:1/1.2;border-radius:50%;display:grid;place-items:center;
+  background:repeating-linear-gradient(90deg,var(--grass) 0 9%,var(--grass2) 9% 18%)}
+.oval::before{content:"";position:absolute;inset:2.5%;border:3px dashed var(--rope);border-radius:50%}
+.pitch{position:relative;width:65%;background:var(--pitch);border-radius:4px;display:grid;justify-items:center;padding:1.5% 0;box-shadow:0 0 0 2px var(--edge)}
+.wicket{width:15%;color:var(--stump);display:block}
+#board{width:100%;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--crease);border-block:4px solid var(--crease);margin:2% 0}
+.sq{position:relative;aspect-ratio:1;padding:0;border:0;background:var(--pitch);box-shadow:inset 0 0 0 1.5px var(--edge);display:grid;place-items:center}
+.sq:focus-visible{outline-offset:-5px;z-index:2}
+.sq[aria-disabled=true]{cursor:default}
+@media(hover:hover){.sq:not([aria-disabled=true]):hover{background:var(--pitch-hover)}}
+.sq svg{width:74%;height:74%;display:block}
+.sq .piece{animation:drop .22s ease-out}
+.sq.win{background:var(--win);box-shadow:inset 0 0 0 4px var(--stump)}
+.sq .fly{position:absolute;inset:0;margin:auto;width:60%;height:60%;color:var(--stump);opacity:0;pointer-events:none;z-index:3;animation:fly 1.1s ease-out var(--d)}
+@keyframes drop{from{transform:scale(1.5);opacity:0}}
+@keyframes fly{0%{opacity:1;transform:none}100%{opacity:0;transform:translate(var(--x),-170%) rotate(var(--r))}}
+
+.act{width:100%;max-width:560px;display:grid;gap:12px;justify-items:center}
+.coin{width:76px;height:76px;border-radius:50%;background:var(--win);border:4px solid var(--stump);display:grid;place-items:center}
+.coin svg{width:46px;height:46px}
+.coin.spin{animation:spin .9s linear}
+@keyframes spin{50%{transform:translateY(-40px) rotateX(900deg)}100%{transform:rotateX(1800deg)}}
+.primary,.plain{min-height:48px;padding:0 24px;border-radius:10px;font-weight:700}
+.primary{background:var(--ball);color:var(--on-accent);border:0;font-size:18px;width:100%;max-width:340px}
+.plain{background:var(--surface);border:1px solid var(--line);padding:0 14px;font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+form{width:100%;max-width:560px;display:grid;align-content:start;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;border-top:1px solid var(--line);padding-top:14px}
+label{font-size:14px;font-weight:600;display:grid;gap:4px}
+select{min-height:46px;width:100%;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:16px}
+form p{grid-column:1/-1;margin:0;font-size:14px;color:var(--muted)}
+
+@media(min-width:820px){
+  main{grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);grid-template-rows:auto auto auto 1fr;column-gap:40px;padding-block:24px}
+  .oval{grid-column:1;grid-row:1/5}
+  .score,.status,.act,form{grid-column:2}
+  .call{font-size:40px}.status{min-height:84px;align-self:center}
+}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cricket tic-tac-toe</h1>
+  <button id="theme" type="button" role="switch" aria-checked="false">Dark mode <i aria-hidden="true"></i></button>
+</header>
+<main>
+  <section class="score" aria-label="Series score">
+    <div id="sBat"><span id="nBat"></span><b id="wBat">0</b></div>
+    <div><span>Ties</span><b id="wTie">0</b></div>
+    <div id="sBall"><span id="nBall"></span><b id="wBall">0</b></div>
+  </section>
+  <div class="status" role="status"><p class="call" id="call"></p><p class="note" id="note"></p></div>
+  <div class="oval">
+    <div class="pitch">
+      <svg class="wicket" viewBox="0 0 40 16" aria-hidden="true"><path d="M8 3v13M20 3v13M32 3v13M6 2h28" stroke="currentColor" stroke-width="4"/></svg>
+      <div id="board" role="group" aria-label="Pitch, 3 by 3"></div>
+      <svg class="wicket" viewBox="0 0 40 16" aria-hidden="true"><path d="M8 3v13M20 3v13M32 3v13M6 2h28" stroke="currentColor" stroke-width="4"/></svg>
+    </div>
+  </div>
+  <div class="act">
+    <div class="coin" id="coin" aria-hidden="true"></div>
+    <button class="primary" id="go" type="button"></button>
+    <div class="row">
+      <button class="plain" id="restart" type="button">Restart match</button>
+      <button class="plain" id="fresh" type="button">New series</button>
+    </div>
+  </div>
+  <form id="settings">
+    <label>Opponent<select id="mode"><option value="cpu">Computer</option><option value="two">Friend</option></select></label>
+    <label id="levelBox">Computer level<select id="level"><option value="club">Club (easy)</option><option value="county">County (medium)</option><option value="test">Test (unbeatable)</option></select></label>
+    <label>Series<select id="bestOf"><option value="1">Single match</option><option value="3">Best of 3</option><option value="5">Best of 5</option></select></label>
+    <p>Get three in a row to win the match. Tied matches are replayed. Changing a setting starts a new series.</p>
+  </form>
+</main>
+<script>
+/* ---------- Rules: pure functions, no page access ---------- */
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+const other = side => side === 'bat' ? 'ball' : 'bat';
+
+function winner(board) {
+  const line = LINES.find(([a,b,c]) => board[a] && board[a] === board[b] && board[a] === board[c]);
+  return line ? { side: board[line[0]], line } : null;
+}
+function legalMoves(board) {
+  return board.flatMap((v, i) => v ? [] : [i]);
+}
+function place(board, i, side) {
+  const next = board.slice();
+  next[i] = side;
+  return next;
+}
+// Best result `side` can force when it is to move. Faster wins score higher.
+const seen = new Map();
+function value(board, side) {
+  const key = side + board.map(v => v ? v[2] : '-').join('');
+  if (seen.has(key)) return seen.get(key);
+  const free = legalMoves(board);
+  let best;
+  if (winner(board)) best = -1 - free.length;
+  else if (!free.length) best = 0;
+  else best = Math.max(...free.map(i => -value(place(board, i, side), other(side))));
+  seen.set(key, best);
+  return best;
+}
+function chooseMove(board, side, level, random = Math.random) {
+  const free = legalMoves(board);
+  const pick = list => list[Math.floor(random() * list.length)];
+  if (level === 'club') return pick(free);
+  if (level === 'county') {
+    for (const s of [side, other(side)]) {
+      const i = free.find(i => winner(place(board, i, s)));
+      if (i !== undefined) return i;
+    }
+    return pick(free);
+  }
+  const scores = free.map(i => -value(place(board, i, side), other(side)));
+  const best = Math.max(...scores);
+  return pick(free.filter((_, n) => scores[n] === best));
+}
+
+/* ---------- Saved data (the game still works without it) ---------- */
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } },
+  set(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- State ---------- */
+const $ = id => document.getElementById(id);
+const empty = () => Array(9).fill(null);
+const noWins = () => ({ bat: 0, ball: 0, tie: 0 });
+// phase: toss -> tossing -> play -> over
+const state = { mode: 'cpu', level: 'county', bestOf: 3, wins: noWins(), board: empty(), turn: 'bat', starter: 'bat', phase: 'toss' };
+let timer = 0;
+
+function restore() {
+  const s = store.get('cricket-ttt-game');
+  const side = v => v === 'bat' || v === 'ball';
+  const ok = s && ['cpu','two'].includes(s.mode) && ['club','county','test'].includes(s.level) && [1,3,5].includes(s.bestOf)
+    && s.wins && ['bat','ball','tie'].every(k => Number.isInteger(s.wins[k]) && s.wins[k] >= 0)
+    && Array.isArray(s.board) && s.board.length === 9 && s.board.every(v => v === null || side(v))
+    && side(s.turn) && side(s.starter) && ['toss','tossing','play','over'].includes(s.phase);
+  if (!ok) return;
+  for (const k of Object.keys(state)) state[k] = s[k];
+  if (state.phase === 'tossing') state.phase = 'toss';
+}
+const isCpuTurn = () => state.phase === 'play' && state.mode === 'cpu' && state.turn === 'ball';
+const seriesWinner = () => ['bat','ball'].find(s => state.wins[s] > state.bestOf / 2);
+
+/* ---------- Actions ---------- */
+function newSeries() {
+  clearTimeout(timer);
+  Object.assign(state, { wins: noWins(), board: empty(), phase: 'toss' });
+  render();
+}
+function startMatch(starter) {
+  clearTimeout(timer);
+  Object.assign(state, { board: empty(), starter, turn: starter, phase: 'play' });
+  render();
+  queueCpu();
+}
+function toss() {
+  state.phase = 'tossing';
+  state.starter = Math.random() < .5 ? 'bat' : 'ball';
+  render();
+  timer = setTimeout(() => { startMatch(state.starter); focusBoard(); }, 950);
+}
+function play(i) {
+  if (state.phase !== 'play' || state.board[i]) return;
+  state.board[i] = state.turn;
+  const won = winner(state.board);
+  if (won || !legalMoves(state.board).length) {
+    state.phase = 'over';
+    state.wins[won ? won.side : 'tie']++;
+  } else state.turn = other(state.turn);
+  render();
+  queueCpu();
+}
+function queueCpu() {
+  if (isCpuTurn()) timer = setTimeout(() => play(chooseMove(state.board, 'ball', state.level)), 650);
+}
+
+/* ---------- Drawing ---------- */
+const ART = {
+  bat: `<svg class="piece" viewBox="0 0 64 64" aria-hidden="true"><g transform="rotate(42 32 32)"><rect x="28.5" y="-4" width="7" height="24" rx="3" fill="var(--edge)"/><path d="M28.5 2h7M28.5 7h7M28.5 12h7" stroke="var(--pitch)" stroke-width="1.5"/><path d="M29 17h6l6 7v38q0 6-9 6t-9-6V24z" fill="var(--bat)"/><path d="M32 27v34" stroke="var(--pitch)" stroke-width="2" stroke-linecap="round"/></g></svg>`,
+  ball: `<svg class="piece" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="25" fill="var(--ball)"/><g fill="none" stroke="var(--seam)" stroke-width="2.4"><path d="M27 8q9 24 0 48M37 8q9 24 0 48"/><path d="M22 17q9 24 0 30M46 14q7 18 0 36" stroke-dasharray="3 4"/></g></svg>`
+};
+const STUMP = '<svg class="fly" viewBox="0 0 20 60" aria-hidden="true"><path d="M10 4v52" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>';
+
+$('board').innerHTML = Array(9).fill('<button type="button" class="sq"></button>').join('');
+const squares = [...$('board').children];
+const label = side => state.mode === 'cpu' ? (side === 'bat' ? 'You' : 'Computer') : (side === 'bat' ? 'Bat' : 'Ball');
+const you = side => state.mode === 'cpu' && side === 'bat';
+
+function message() {
+  const s = state;
+  if (s.phase === 'toss') return ['Time for the toss', 'The winner of the toss goes first.'];
+  if (s.phase === 'tossing') return ['Coin is up', 'Bat or Ball?'];
+  if (s.phase === 'play') {
+    const first = legalMoves(s.board).length === 9;
+    const total = s.wins.bat + s.wins.ball + s.wins.tie;
+    const who = you(s.turn) ? 'You go' : `${label(s.turn)} goes`;
+    return [isCpuTurn() ? 'Computer to play' : you(s.turn) ? 'Your turn' : `${label(s.turn)} to play`,
+      first ? (total ? `${who} first this match.` : `${who} first after winning the toss.`) : you(s.turn) || s.mode === 'two' ? 'Pick an empty square.' : 'Choosing a square.'];
+  }
+  const won = winner(s.board);
+  if (!won) return ['Match tied', 'Nobody got three in a row. Play it again.'];
+  const champ = seriesWinner();
+  const wins = you(won.side) ? 'You win' : `${label(won.side)} wins`;
+  if (champ && s.bestOf > 1) return ['Howzat!', `${wins} the series ${s.wins[champ]}–${s.wins[other(champ)]}.`];
+  return ['Howzat!', `${wins} the match.`];
+}
+
+function render() {
+  const s = state, won = winner(s.board);
+  squares.forEach((el, i) => {
+    const v = s.board[i], inLine = !!won && won.line.includes(i);
+    if (el.dataset.v !== (v || '')) {
+      el.dataset.v = v || '';
+      el.innerHTML = v ? ART[v] : '';
+    }
+    if (inLine && !el.classList.contains('win')) {
+      const n = won.line.indexOf(i);
+      el.insertAdjacentHTML('beforeend', STUMP);
+      el.lastChild.style.cssText = `--d:${n * .12}s;--x:${(n - 1) * 90}%;--r:${[-300, 420, 330][n]}deg`;
+    }
+    el.classList.toggle('win', inLine);
+    el.setAttribute('aria-disabled', s.phase !== 'play' || !!v || isCpuTurn());
+    el.setAttribute('aria-label', `Row ${Math.floor(i / 3) + 1}, column ${i % 3 + 1}, ${v ? (v === 'bat' ? 'Bat' : 'Ball') : 'empty'}${inLine ? ', winning line' : ''}`);
+  });
+
+  $('nBat').textContent = s.mode === 'cpu' ? 'You (Bat)' : 'Bat';
+  $('nBall').textContent = s.mode === 'cpu' ? 'Computer (Ball)' : 'Ball';
+  $('wBat').textContent = s.wins.bat;
+  $('wBall').textContent = s.wins.ball;
+  $('wTie').textContent = s.wins.tie;
+  $('sBat').classList.toggle('on', s.phase === 'play' && s.turn === 'bat');
+  $('sBall').classList.toggle('on', s.phase === 'play' && s.turn === 'ball');
+
+  const [call, note] = message();
+  if ($('call').textContent !== call) $('call').textContent = call;
+  if ($('note').textContent !== note) $('note').textContent = note;
+
+  const tossing = s.phase === 'toss' || s.phase === 'tossing';
+  $('coin').hidden = !tossing;
+  $('coin').classList.toggle('spin', s.phase === 'tossing');
+  $('coin').innerHTML = ART[s.starter].replace('class="piece"', '');
+  $('go').hidden = s.phase === 'play';
+  $('go').setAttribute('aria-disabled', s.phase === 'tossing');
+  $('go').textContent = tossing ? 'Toss the coin' : seriesWinner() ? 'Start a new series' : won ? 'Next match' : 'Replay match';
+  $('restart').hidden = s.phase !== 'play';
+  $('fresh').hidden = tossing;
+
+  $('mode').value = s.mode;
+  $('level').value = s.level;
+  $('bestOf').value = s.bestOf;
+  $('levelBox').hidden = s.mode !== 'cpu';
+  store.set('cricket-ttt-game', s);
+}
+
+/* ---------- Input ---------- */
+const focusBoard = () => squares[Math.max(0, state.board.indexOf(null))].focus({ preventScroll: true });
+
+$('board').addEventListener('click', e => {
+  const i = squares.indexOf(e.target.closest('.sq'));
+  if (i >= 0 && !isCpuTurn()) play(i);
+});
+$('board').addEventListener('keydown', e => {
+  const i = squares.indexOf(document.activeElement);
+  const r = Math.floor(i / 3), c = i % 3;
+  const to = { ArrowUp: [r - 1, c], ArrowDown: [r + 1, c], ArrowLeft: [r, c - 1], ArrowRight: [r, c + 1] }[e.key];
+  if (i < 0 || !to) return;
+  e.preventDefault();
+  if (to.every(n => n >= 0 && n < 3)) squares[to[0] * 3 + to[1]].focus();
+});
+$('go').addEventListener('click', () => {
+  if (state.phase === 'toss') toss();
+  else if (state.phase === 'over') {
+    if (seriesWinner()) newSeries();
+    else { startMatch(other(state.starter)); focusBoard(); }
+  }
+});
+$('restart').addEventListener('click', () => { startMatch(state.starter); focusBoard(); });
+$('fresh').addEventListener('click', () => { newSeries(); $('go').focus({ preventScroll: true }); });
+$('settings').addEventListener('submit', e => e.preventDefault());
+$('settings').addEventListener('change', () => {
+  Object.assign(state, { mode: $('mode').value, level: $('level').value, bestOf: Number($('bestOf').value) });
+  newSeries();
+});
+
+/* ---------- Theme: saved choice, then the host page's data-theme, then the device ---------- */
+const root = document.documentElement;
+const darkDevice = matchMedia('(prefers-color-scheme: dark)');
+let chosen = store.get('cricket-ttt-theme');
+function applyTheme() {
+  const set = [chosen, root.dataset.theme].find(t => t === 'light' || t === 'dark');
+  root.dataset.mode = set || (darkDevice.matches ? 'dark' : 'light');
+  $('theme').setAttribute('aria-checked', root.dataset.mode === 'dark');
+}
+$('theme').addEventListener('click', () => {
+  chosen = root.dataset.mode === 'dark' ? 'light' : 'dark';
+  store.set('cricket-ttt-theme', chosen);
+  applyTheme();
+});
+darkDevice.addEventListener('change', applyTheme);
+const themeWatch = new MutationObserver(applyTheme);
+themeWatch.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+applyTheme();
+restore();
+render();
+queueCpu();
+</script>
+</body>
+</html>
